@@ -1,0 +1,144 @@
+{
+  "name": "College Event Proposal and Faculty Approval",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "college-event-proposal",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "30f121d3-5232-4219-aa38-4b81734d738a",
+      "name": "Event Request Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "57449e45-99d7-4291-b88a-2cda7f0dfc90"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/proposals",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { event_request: $json.body.event_request } }}",
+        "options": { "timeout": 300000 }
+      },
+      "id": "35b265e3-e564-4c2e-9880-5f8c171c532e",
+      "name": "Create and Record Proposal",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendAndWait",
+        "sendTo": "={{ $('Event Request Webhook').item.json.body.faculty_email }}",
+        "subject": "Faculty review: College event proposal",
+        "message": "=Request ID: {{ $json.request_id }}\n\nEVENT REQUEST\n{{ $json.event_request }}\n\nPROPOSAL\n{{ $json.proposal }}\n\nRETRIEVED EVIDENCE\n{{ $json.evidence }}\n\nREMOTE A2A POLICY REVIEW\n{{ $json.remote_review }}\n\nPlease approve or decline. Approval is recorded by the local API before any test email is sent.",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Approve proposal",
+            "disapproveLabel": "Decline proposal"
+          }
+        },
+        "options": {}
+      },
+      "id": "4982e9e8-6f41-4c86-a6c0-0239118a46e7",
+      "name": "Faculty Email Approval",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [740, 300],
+      "credentials": {}
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://127.0.0.1:8000/proposals/{{ $('Create and Record Proposal').item.json.request_id }}/decision",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { decision: ($json.data?.approved ?? $json.approved) ? 'approve' : 'reject', reviewer: $('Event Request Webhook').item.json.body.reviewer_name || $('Event Request Webhook').item.json.body.faculty_email, note: 'Decision submitted through n8n faculty email approval.' } }}",
+        "options": { "timeout": 30000 }
+      },
+      "id": "9b531b0a-0d63-483f-bfab-4bbd303e91f8",
+      "name": "Persist Faculty Decision",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "typeValidation": "strict", "version": 2 },
+          "conditions": [
+            {
+              "id": "19065580-8e8a-4a76-a657-82f26b69eb52",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "approved",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ee92075a-ad03-4f5f-9ccc-8f057336c3c6",
+      "name": "Was Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1230, 300]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Event Request Webhook').item.json.body.test_inbox }}",
+        "subject": "Approved college event proposal",
+        "emailType": "text",
+        "message": "=Faculty approved request {{ $json.request_id }}.\n\n{{ $json.proposal }}\n\nEvidence:\n{{ $json.evidence }}\n\nPolicy review:\n{{ $json.remote_review }}\n\nDecision record: {{ $json.status }}",
+        "options": {}
+      },
+      "id": "e53fd1d1-eed5-41a8-a202-c68f7caac530",
+      "name": "Email Approved Proposal to Test Inbox",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1480, 220],
+      "credentials": {}
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Event Request Webhook').item.json.body.faculty_email }}",
+        "subject": "College event proposal declined",
+        "emailType": "text",
+        "message": "=Request {{ $json.request_id }} was declined by faculty. The decision is saved in the local decision ledger.\n\nReviewer note: {{ $json.faculty_decision.note }}",
+        "options": {}
+      },
+      "id": "f98308e6-29c4-4edb-9861-4317e1b807c8",
+      "name": "Notify Faculty of Decline",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1480, 400],
+      "credentials": {}
+    }
+  ],
+  "connections": {
+    "Event Request Webhook": { "main": [[{ "node": "Create and Record Proposal", "type": "main", "index": 0 }]] },
+    "Create and Record Proposal": { "main": [[{ "node": "Faculty Email Approval", "type": "main", "index": 0 }]] },
+    "Faculty Email Approval": { "main": [[{ "node": "Persist Faculty Decision", "type": "main", "index": 0 }]] },
+    "Persist Faculty Decision": { "main": [[{ "node": "Was Approved?", "type": "main", "index": 0 }]] },
+    "Was Approved?": {
+      "main": [
+        [{ "node": "Email Approved Proposal to Test Inbox", "type": "main", "index": 0 }],
+        [{ "node": "Notify Faculty of Decline", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "versionId": "3c8fcaa2-499c-45e7-b05a-07b965925b49",
+  "meta": { "templateCredsSetupCompleted": false }
+}
