@@ -33,7 +33,7 @@ flowchart LR
 
 - Windows 10/11, Python 3.11 or 3.12, Git.
 - Gemini API key for CrewAI's Google GenAI model.
-- n8n local installation and a configured Gmail credential for the faculty approval and test email.
+- n8n local installation and an SMTP credential for the faculty approval and test email.
 
 ## Setup (Windows Command Prompt)
 
@@ -79,7 +79,7 @@ Add authoritative Markdown, text, or PDF documents to `data/`; Markdown headings
 
 ## n8n workflow
 
-Import `n8n/college_event_approval.json` in n8n. Configure the Gmail credential on both Gmail nodes, then set the Webhook node's production URL and activate the workflow. POST JSON with `event_request`, `faculty_email`, `test_inbox`, and `reviewer_name` to its production webhook URL. Ensure this local API is reachable by n8n: use `http://127.0.0.1:8000` when n8n runs directly on Windows; when n8n runs in Docker, change the HTTP Request node base URL to `http://host.docker.internal:8000`.
+Import `n8n/college_event_approval.json` in n8n. Create an SMTP credential for the three Send Email nodes. For Gmail, use `smtp.gmail.com`, port `465` with SSL/TLS (or port `587` with STARTTLS), and your Gmail address plus a Google App Password. Enter the App Password only in n8n; do not put it in this repository. Google requires 2-Step Verification before creating an App Password. Then set the Webhook node's production URL and activate the workflow. POST JSON with `event_request`, `sender_email`, `faculty_email`, `test_inbox`, and `reviewer_name` to its production webhook URL. Ensure this local API is reachable by n8n: use `http://127.0.0.1:8000` when n8n runs directly on Windows; when n8n runs in Docker, change the HTTP Request node base URL to `http://host.docker.internal:8000`.
 
 The proposal and final decision persist in local JSON files. n8n execution history records the workflow run. The final email branch runs only after the faculty approval step returns approval. Verify delivery by opening the test inbox and saving a screenshot as submission evidence; a successful node alone does not prove receipt.
 
