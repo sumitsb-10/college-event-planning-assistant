@@ -13,7 +13,7 @@ def run_crew(event_request: str, evidence: str) -> str:
         goal="Draft a practical event proposal grounded in the supplied evidence.",
         backstory="You plan safe, feasible college events and cite the source for each factual choice.",
         llm=llm,
-        verbose=True,
+        verbose=False,
     )
 
     budget_reviewer = Agent(
@@ -21,7 +21,7 @@ def run_crew(event_request: str, evidence: str) -> str:
         goal="Check every proposed cost, calculation, and budget limit.",
         backstory="You use only costs present in the supplied evidence. You flag missing prices and overspending.",
         llm=llm,
-        verbose=True,
+        verbose=False,
     )
 
     policy_reviewer = Agent(
@@ -29,7 +29,7 @@ def run_crew(event_request: str, evidence: str) -> str:
         goal="Check the proposal against event and venue rules.",
         backstory="You identify rule conflicts, missing evidence, and items that need faculty review.",
         llm=llm,
-        verbose=True,
+        verbose=False,
     )
 
     planning_task = Task(
@@ -70,10 +70,21 @@ def run_crew(event_request: str, evidence: str) -> str:
         agents=[planner, budget_reviewer, policy_reviewer],
         tasks=[planning_task, budget_task, policy_task],
         process=Process.sequential,
-        verbose=True,
+        verbose=False,
     )
 
     result = crew.kickoff(
         inputs={"event_request": event_request, "evidence": evidence}
     )
+
+    # CrewOutput.__str__ returns only the last task's output. Preserve each
+    # specialist's work so the faculty reviewer sees the proposal and checks.
+    task_outputs = getattr(result, "tasks_output", [])
+    if task_outputs:
+        headings = ["Event Planner", "Budget Reviewer", "Policy Reviewer"]
+        sections = []
+        for index, task_output in enumerate(task_outputs):
+            heading = headings[index] if index < len(headings) else f"Agent {index + 1}"
+            sections.append(f"## {heading}\n\n{task_output.raw}")
+        return "\n\n".join(sections)
     return str(result)
